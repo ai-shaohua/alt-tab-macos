@@ -12,6 +12,29 @@ ai/install.sh
 
 第一次打开要在系统设置里授予辅助功能和屏幕录制权限。
 
+## 签名失败：找不到 `Local Self-Signed`
+
+- 构建报 `Local Self-Signed: no identity found` 时，先跑 `security find-identity -p codesigning`。如果显示 `CSSMERR_TP_CERT_EXPIRED`，旧证书已过期；如果显示 `CSSMERR_TP_NOT_TRUSTED`，新证书已导入，但还没设为信任。签名失败也可能出现在 `Copy Sparkle Helpers` 阶段：即使设了 `CODE_SIGNING_ALLOWED=NO`，这个脚本仍会调用 `codesign`。
+- `ai/install.sh` 找不到有效的 `Local Self-Signed` 时会尝试生成并导入新证书。**证书有效时不要重新生成**。确需更换时，先备份 `/Applications/AltTab.app`，并确认已有的 Pro 激活如何迁移或恢复；即使证书名称和 bundle ID 不变，也不能假定旧的钥匙串访问权限会沿用。
+- macOS 可能要求确认两次：先批准信任新证书用于代码签名；构建时如果 `codesign` 申请访问登录钥匙串里的私钥，确认是这次构建触发后选 **Always Allow（始终允许）**。如果构建停在 `CodeSign`，先看看有没有这个弹窗。
+- 运行 `security find-identity -v -p codesigning`，确认新证书出现在有效列表里，再运行 `ai/install.sh`。
+
+## 换证书后：权限已打开，但 AltTab 卡在授权页
+
+系统设置中打开的开关可能仍对应旧签名。系统日志里的 `Failed to match existing code requirement` 可以确认是旧授权不匹配，而不是 AltTab 没刷新界面。
+
+1. 先退出 AltTab。只重置卡住的那一项，不要重置其他应用或已经重新授予的权限：
+
+   ```bash
+   # 卡在辅助功能
+   tccutil reset Accessibility com.lwouis.alt-tab-macos
+   # 卡在屏幕录制
+   tccutil reset ScreenCapture com.lwouis.alt-tab-macos
+   ```
+
+2. 重新打开 `/Applications/AltTab.app`，点 **Grant permission**，在 **系统设置 → 隐私与安全性** 里重新打开对应权限。屏幕录制项也可能叫「屏幕与系统音频录制」。
+3. 如果 macOS 提示「退出并重新打开」，按提示操作；没有提示但授权页仍不前进，也可以退出并重新打开一次。
+
 ## 本地试用 Pro 外观样式
 
 在 git 忽略的 `config/local.xcconfig` 中加入：
