@@ -5,7 +5,7 @@ class CursorEvents {
     private static var eventTap: CFMachPort!
     private static var shouldBeEnabled: Bool!
     private static var mouseDownTarget: AnyObject?
-    /// A press that started on the search field or the app picker. Those controls have to receive the
+    /// A press that started on the search field or the app filter bar. Those controls have to receive the
     /// click: this tap deletes every other press inside the panel.
     private static var mouseDownInsideChrome = false
     private static var searchHintClick = SearchDiscoveryPolicy.Click()
@@ -86,7 +86,6 @@ class CursorEvents {
             sawLeftMouseDown = true
             return Unmanaged.passUnretained(cgEvent)
         }
-        if TilesView.isAppFilterOpen && !isPointerInsideChrome() { TilesView.closeAppFilter() }
         if isPointerInsideChrome() {
             sawLeftMouseDown = true
             mouseDownInsideChrome = true
@@ -297,7 +296,7 @@ class CursorEvents {
     }
 
     private static func isPointerInsideChrome() -> Bool {
-        viewContainsPointer(TilesView.searchField) || viewContainsPointer(TilesView.appFilterButton) || viewContainsPointer(TilesView.appFilterDropdown)
+        viewContainsPointer(TilesView.searchField) || viewContainsPointer(TilesView.appFilterBar)
     }
 
     private static func viewContainsPointer(_ view: NSView) -> Bool {

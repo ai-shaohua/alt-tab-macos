@@ -1,7 +1,6 @@
 import XCTest
 
-/// The app picker's pure decisions: which windows a selected app leaves visible, how the menu rows
-/// are built, and how a typed name narrows them. `TilesView` draws the control and applies the pid.
+/// Which windows a selected app leaves visible and which options the filter bar shows.
 final class AppFilterTests: XCTestCase {
 
     // MARK: - A. Matching a window
@@ -16,7 +15,7 @@ final class AppFilterTests: XCTestCase {
         XCTAssertFalse(AppFilter.matches(windowPid: 5, selectedPid: 4))
     }
 
-    // MARK: - B. Building the menu
+    // MARK: - B. Building the filter bar
 
     func testChoicesDedupeSortAndSuffixRepeatedNames() {
         let choices = AppFilter.choices([
@@ -56,24 +55,12 @@ final class AppFilterTests: XCTestCase {
         XCTAssertNil(AppFilter.resolvedSelection(nil, choices: choices))
     }
 
-    // MARK: - C. Filtering the menu by name
-
-    func testEmptyQueryListsAllAppsFirst() {
+    func testFilterBarListsAllAppsFirstInChoiceOrder() {
         let choices = [AppFilterChoice(pid: 2, title: "Mail"), AppFilterChoice(pid: 1, title: "Safari")]
-        XCTAssertEqual(AppFilter.rows(choices: choices, query: "   ", allTitle: "All apps"),
-            [.all, .app(choices[0]), .app(choices[1])])
+        XCTAssertEqual(AppFilter.options(choices), [nil, choices[0], choices[1]])
     }
 
-    func testQueryKeepsNamesThatContainIt() {
-        let safari = AppFilterChoice(pid: 1, title: "Safari")
-        let chrome = AppFilterChoice(pid: 2, title: "Google Chrome")
-        XCTAssertEqual(AppFilter.rows(choices: [safari, chrome], query: "chrom", allTitle: "All apps"),
-            [.app(chrome)])
-    }
-
-    func testQueryMatchesTheAllAppsTitleAndIgnoresDiacritics() {
-        let cafe = AppFilterChoice(pid: 1, title: "Café")
-        XCTAssertEqual(AppFilter.rows(choices: [cafe], query: "all", allTitle: "All apps"), [.all])
-        XCTAssertEqual(AppFilter.rows(choices: [cafe], query: "cafe", allTitle: "All apps"), [.app(cafe)])
+    func testFilterBarKeepsAllAppsWhenThereAreNoChoices() {
+        XCTAssertEqual(AppFilter.options([]), [nil])
     }
 }

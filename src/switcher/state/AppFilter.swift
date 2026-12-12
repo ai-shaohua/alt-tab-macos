@@ -5,19 +5,7 @@ struct AppFilterChoice: Equatable {
     var title: String
 }
 
-enum AppFilterRow: Equatable {
-    case all
-    case app(AppFilterChoice)
-
-    var pid: pid_t? {
-        switch self {
-        case .all: return nil
-        case .app(let choice): return choice.pid
-        }
-    }
-}
-
-/// Which app the switcher's app picker is narrowed to, and the rows that picker shows.
+/// Which app the switcher is narrowed to, and the options shown in its filter bar.
 /// A nil selection matches every window. Text search is a separate filter and combines with this one.
 enum AppFilter {
     static func matches(windowPid: pid_t, selectedPid: pid_t?) -> Bool {
@@ -25,9 +13,8 @@ enum AppFilter {
         return windowPid == selectedPid
     }
 
-    /// One row per pid. Cursor, iTerm2, Google Chrome, ChatGPT, and Sublime Text stay in that order
-    /// ahead of the rest, which sort by name. A repeated name gets a " (2)" suffix so a popup can
-    /// tell the rows apart by title.
+    /// One choice per pid. Cursor, iTerm2, Google Chrome, ChatGPT, and Sublime Text stay in that order
+    /// ahead of the rest, which sort by name. A repeated name gets a " (2)" suffix to distinguish apps.
     static func choices(_ apps: [(pid: pid_t, name: String)], unnamed: String = "App") -> [AppFilterChoice] {
         var seen = Set<pid_t>()
         var unique = [AppFilterChoice]()
@@ -46,18 +33,8 @@ enum AppFilter {
         return choices.contains { $0.pid == selected } ? selected : nil
     }
 
-    /// Empty query lists every app, with All first. A query keeps the rows whose names contain it,
-    /// and All only when its own title matches.
-    static func rows(choices: [AppFilterChoice], query: String, allTitle: String) -> [AppFilterRow] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let apps = trimmed.isEmpty ? choices : choices.filter { matchesName($0.title, trimmed) }
-        var rows = apps.map { AppFilterRow.app($0) }
-        if trimmed.isEmpty || matchesName(allTitle, trimmed) { rows.insert(.all, at: 0) }
-        return rows
-    }
-
-    static func matchesName(_ name: String, _ query: String) -> Bool {
-        name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], locale: .current) != nil
+    static func options(_ choices: [AppFilterChoice]) -> [AppFilterChoice?] {
+        [nil] + choices.map(Optional.some)
     }
 
     private static let preferredTitles = ["Cursor", "iTerm2", "Google Chrome", "ChatGPT", "Sublime Text"]

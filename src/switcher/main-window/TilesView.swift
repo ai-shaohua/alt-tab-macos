@@ -15,8 +15,7 @@ class TilesView {
     static var currentEffectViewKind: EffectViewKind?
     private static var cachedEffectViews: [EffectViewKind: EffectView] = [:]
     static var searchField = SwitcherSearchField(frame: NSRect(x: 0, y: 0, width: 320, height: 30))
-    static let appFilterButton = AppFilterButton()
-    static let appFilterDropdown = AppFilterDropdown()
+    static let appFilterBar = AppFilterBar()
     static var noWindowLabel = NSTextField(labelWithString: NSLocalizedString("No Window", comment: ""))
     private(set) static var searchMode: SearchMode = .off
     static var rows = [[TileView]]()
@@ -37,7 +36,6 @@ class TilesView {
     static func initialize() {
         guard !initialized else { return }
         configureSearchField()
-        configureAppFilterControl()
         configureNoWindowLabel()
         updateBackgroundView()
         initialized = true
@@ -54,7 +52,7 @@ class TilesView {
     static var isSearchEditing: Bool { searchMode == .editing }
 
     static func startSearchSession(_ startInSearchMode: Bool) {
-        closeAppFilter()
+        appFilterBar.resetScroll()
         searchField.stringValue = ""
         Windows.updateSearchQuery("")
         searchMode = SearchModeResolver.startMode(startInSearch: startInSearchMode)
@@ -63,7 +61,6 @@ class TilesView {
 
     static func endSearchSession() {
         MainThreadStall.step()
-        closeAppFilter()
         Windows.updateSearchQuery("")
         TilesPanel.shared.resetFrozenPosition()
         searchMode = .off
@@ -132,7 +129,7 @@ class TilesView {
     /// screen. Measured under 1ms on macOS 26.6.2; the deferral is for the tail, not the median.
     private static func giveTheFieldTheCaret() {
         DispatchQueue.main.async {
-            guard searchMode == .editing, SwitcherSession.isActive, !isAppFilterOpen else { return }
+            guard searchMode == .editing, SwitcherSession.isActive else { return }
             giveTheFieldTheCaretNow()
         }
     }
@@ -144,7 +141,6 @@ class TilesView {
     /// past that point the selection belongs to the user, and moving it is what broke ⌘A (#6019). See
     /// `SearchFieldEditing`.
     static func giveTheFieldTheCaretNow() {
-        guard !isAppFilterOpen else { return }
         let intent = SearchFieldEditing.caretIntent(mode: searchMode, fieldOwnsCaret: fieldOwnsTheCaret())
         guard intent == .takeCaretAndCollapseToEnd else { return }
         TilesPanel.shared.makeFirstResponder(searchField)
@@ -495,8 +491,7 @@ class TilesView {
     }
 
     private static func resolveAutoSize(_ widthMax: CGFloat) {
-        let searchReservedHeight = searchBarHeight() + 10
-        let heightMax = max(0, TilesPanel.maxThumbnailsHeight() - searchReservedHeight)
+        let heightMax = max(0, TilesPanel.maxThumbnailsHeight() - switcherChromeHeight())
         _ = TileGridLayout.firstSizeThatFits([AppearanceSizePreference.large, .medium, .small], heightMax: heightMax) { size in
             Appearance.applySize(size)
             Self.updateCachedSizes()
@@ -698,16 +693,15 @@ class TilesView {
     }
 
     private static func layoutParentViews(_ maxX: CGFloat, _ widthMax: CGFloat, _ maxY: CGFloat, _ labelHeight: CGFloat) {
-        let barHeight = searchBarHeight()
-        let searchBottomPadding = CGFloat(10)
-        let searchReservedHeight = barHeight + searchBottomPadding
-        let heightMax = max(0, TilesPanel.maxThumbnailsHeight() - searchReservedHeight)
-        let chromeFloor = min(widthMax, 360)
+        updateAppFilterBar()
+        let chromeHeight = switcherChromeHeight()
+        let heightMax = max(0, TilesPanel.maxThumbnailsHeight() - chromeHeight)
+        let chromeFloor = min(widthMax, max(360, min(640, appFilterBar.preferredWidth)))
         TilesView.thumbnailsWidth = max(min(maxX, widthMax), chromeFloor)
         TilesView.thumbnailsHeight = min(maxY, heightMax)
         let appIconsBottomViewportPadding = appIconsBottomViewportPadding(maxY, heightMax, labelHeight)
         let frameWidth = TilesView.thumbnailsWidth + Appearance.windowPadding * 2
-        var frameHeight = TilesView.thumbnailsHeight + Appearance.windowPadding * 2 + searchReservedHeight
+        var frameHeight = TilesView.thumbnailsHeight + Appearance.windowPadding * 2 + chromeHeight
         let originX = Appearance.windowPadding
         var originY = Appearance.windowPadding
         if Preferences.effectiveAppearanceStyle(SwitcherSession.activeShortcutIndex) == .appIcons {
@@ -724,7 +718,7 @@ class TilesView {
         scrollView.frame.size = NSSize(width: TilesView.thumbnailsWidth, height: scrollHeight)
         scrollView.frame.origin = CGPoint(x: originX, y: originY + appIconsBottomViewportPadding * 2)
         scrollView.contentView.frame.size = scrollView.frame.size
-        layoutSwitcherChrome(originX, frameHeight, barHeight)
+        layoutSwitcherChrome(originX, frameHeight)
         var columnXOffset = CGFloat(0)
         if App.shared.userInterfaceLayoutDirection == .rightToLeft {
             let croppedWidth = max(0, TilesView.thumbnailsWidth - maxX)
@@ -747,42 +741,33 @@ class TilesView {
     }
 
     private static var cachedSearchBarHeight: CGFloat?
+    private static let appFilterGap: CGFloat = 6
 
     private static func searchBarHeight() -> CGFloat {
         if let cached = cachedSearchBarHeight { return cached }
-        let fitting = max(searchField.fittingSize.height, appFilterButton.fittingSize.height)
+        let fitting = searchField.fittingSize.height
         let height = fitting > 0 ? ceil(fitting) : 30
         cachedSearchBarHeight = height
         return height
     }
 
+    private static func switcherChromeHeight() -> CGFloat {
+        searchBarHeight() + appFilterGap + AppFilterBar.height + 4
+    }
+
     private static func installSwitcherChrome(on host: NSView) {
         host.addSubview(searchField)
-        host.addSubview(appFilterButton)
+        host.addSubview(appFilterBar)
         host.addSubview(scrollView)
         host.addSubview(noWindowLabel)
-        if isAppFilterOpen { host.addSubview(appFilterDropdown) }
     }
 
-    /// Search field on the left, app picker on the right, both shown for the whole session.
-    private static func layoutSwitcherChrome(_ originX: CGFloat, _ frameHeight: CGFloat, _ barHeight: CGFloat) {
-        let widths = switcherChromeWidths(TilesView.thumbnailsWidth)
+    private static func layoutSwitcherChrome(_ originX: CGFloat, _ frameHeight: CGFloat) {
+        let barHeight = searchBarHeight()
         let y = frameHeight - Appearance.windowPadding - barHeight
-        searchField.frame = CGRect(x: originX, y: y, width: widths.search, height: barHeight)
-        appFilterButton.frame = CGRect(x: originX + widths.search + widths.gap, y: y, width: widths.app, height: barHeight)
-        let host = contentView.hostView
-        if searchField.superview !== host { host.addSubview(searchField) }
-        if appFilterButton.superview !== host { host.addSubview(appFilterButton) }
+        searchField.frame = CGRect(x: originX, y: y, width: thumbnailsWidth, height: barHeight)
+        appFilterBar.frame = CGRect(x: originX, y: y - appFilterGap - AppFilterBar.height, width: thumbnailsWidth, height: AppFilterBar.height)
         searchField.layoutSubtreeIfNeeded()
-        updateAppFilterButton()
-        if isAppFilterOpen { placeAppFilterDropdown() }
-    }
-
-    private static func switcherChromeWidths(_ available: CGFloat) -> (search: CGFloat, app: CGFloat, gap: CGFloat) {
-        let gap = CGFloat(8)
-        guard available > gap + 96 else { return (available, 0, 0) }
-        let app = min(160, available - gap - 96)
-        return (available - gap - app, app, gap)
     }
 
     private static func appIconsBottomViewportPadding(_ maxY: CGFloat, _ heightMax: CGFloat, _ labelHeight: CGFloat) -> CGFloat {

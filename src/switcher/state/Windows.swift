@@ -62,7 +62,7 @@ class Windows {
         session.hoveredTarget = nil
     }
 
-    /// Drop a picker selection whose app no longer has a window the user can see.
+    /// Drop the app filter when its app no longer has a window the user can see.
     private static func syncAppFilterToShownApps() {
         guard let session = SwitcherSession.current, session.appFilterPid != nil else { return }
         let choices = AppFilter.choices(list.filter { $0.shouldShowTheUser }.map { (pid: $0.application.pid, name: $0.application.localizedName ?? "") })

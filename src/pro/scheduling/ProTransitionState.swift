@@ -35,8 +35,8 @@ class ProTransitionState {
     // MARK: - Remembered Pro indices (for ghost UI + restoration on unlock)
 
     var rememberedAppearanceStyle: Int? {
-        get { Self.int(ProGatedPreferences.appearanceStyle.gate!.rememberedKey) }
-        set { Self.setInt(ProGatedPreferences.appearanceStyle.gate!.rememberedKey, newValue) }
+        guard let gate = ProGatedPreferences.appearanceStyle.gate else { return nil }
+        return Self.int(gate.rememberedKey)
     }
     var rememberedShortcutStyle: Int? {
         get { Self.int(ProGatedPreferences.shortcutStyle.gate!.rememberedKey) }

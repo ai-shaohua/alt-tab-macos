@@ -82,10 +82,11 @@ struct AnyProGatedPreference {
 }
 
 extension PreferenceDefinition {
-    var erased: AnyProGatedPreference {
-        AnyProGatedPreference(
+    var erased: AnyProGatedPreference? {
+        guard let gate = gate else { return nil }
+        return AnyProGatedPreference(
             preferenceKey: key,
-            rememberedKey: gate?.rememberedKey ?? "",
+            rememberedKey: gate.rememberedKey,
             snapshotAndDowngrade: { self.snapshotAndDowngrade() },
             restoreFromIndex: { self.restore(from: $0) },
             isStoredValuePro: { self.isStoredValuePro() })
@@ -95,12 +96,17 @@ extension PreferenceDefinition {
 /// Registry of every Pro-gated preference. Each entry is declared once here; `Preferences` getters,
 /// `ProTransitionState` lock/unlock passes and `ProFeature.isStoredValuePro` all read from it.
 enum ProGatedPreferences {
+    private static func appearanceStyleGate(rememberedKey: String) -> PreferenceGate<AppearanceStylePreference>? {
+        #if DEBUG && LOCAL_FREE_APPEARANCE_STYLES
+        return nil
+        #else
+        return PreferenceGate(freeEquivalent: .thumbnails, rememberedKey: rememberedKey, isProValue: { $0 != .thumbnails })
+        #endif
+    }
+
     static let appearanceStyle = PreferenceDefinition<AppearanceStylePreference>(
         key: "appearanceStyle",
-        gate: PreferenceGate(
-            freeEquivalent: .thumbnails,
-            rememberedKey: "rememberedAppearanceStyle",
-            isProValue: { $0 != .thumbnails }))
+        gate: appearanceStyleGate(rememberedKey: "rememberedAppearanceStyle"))
 
     static let appearanceSize = PreferenceDefinition<AppearanceSizePreference>(
         key: "appearanceSize",
@@ -122,10 +128,7 @@ enum ProGatedPreferences {
     // no-op for unset overrides — only explicitly-set Pro overrides get snapshotted on lock.
     static let appearanceStyleOverride0 = PreferenceDefinition<AppearanceStylePreference>(
         key: "appearanceStyleOverride",
-        gate: PreferenceGate(
-            freeEquivalent: .thumbnails,
-            rememberedKey: "rememberedAppearanceStyleOverride",
-            isProValue: { $0 != .thumbnails }))
+        gate: appearanceStyleGate(rememberedKey: "rememberedAppearanceStyleOverride"))
 
     static let appearanceSizeOverride0 = PreferenceDefinition<AppearanceSizePreference>(
         key: "appearanceSizeOverride",
@@ -150,7 +153,7 @@ enum ProGatedPreferences {
         appearanceStyleOverride0.erased,
         appearanceSizeOverride0.erased,
         shortcutStyleOverride0.erased,
-    ]
+    ].compactMap { $0 }
 
     /// Lookup by storage key. nil for non-gated preferences.
     static func forPreferenceKey(_ key: String) -> AnyProGatedPreference? {

@@ -12,6 +12,16 @@ ai/install.sh
 
 第一次打开要在系统设置里授予辅助功能和屏幕录制权限。
 
+## 本地试用 Pro 外观样式
+
+在 git 忽略的 `config/local.xcconfig` 中加入：
+
+```xcconfig
+LOCAL_SWIFT_COMPILATION_CONDITIONS = LOCAL_FREE_APPEARANCE_STYLES
+```
+
+重新构建并安装 Debug 版后，正常打开 AltTab，在 **Appearance → Styles** 选择 **App Icons** 或 **Titles**。不需要启动参数，不模拟 Pro 状态；其他 Pro 功能和 Release 构建不受这个选项影响。移除此设置并重新构建即可恢复样式限制。
+
 ## 为什么不要走 Release 脚本
 
 `scripts/build_app.sh` 用的是 Release scheme，签名身份写死在 `config/release.xcconfig` 里：

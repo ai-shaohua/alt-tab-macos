@@ -678,8 +678,9 @@ class AppearanceTab: NSObject {
     }
 
     static func addProBadgesToStyleButtons(_ stackView: NSStackView) {
+        let gatedIndices = proGatedAppearanceStyleIndices()
         for (index, view) in stackView.arrangedSubviews.enumerated() {
-            guard index > 0, let buttonView = view as? ImageTextButtonView else { continue }
+            guard gatedIndices.contains(index), let buttonView = view as? ImageTextButtonView else { continue }
             let badge = ProBadgeView()
             buttonView.addSubview(badge)
             NSLayoutConstraint.activate([
@@ -689,9 +690,9 @@ class AppearanceTab: NSObject {
         }
     }
 
-    /// Indices of `AppearanceStylePreference.allCases` that are Pro-only (everything but `.thumbnails`).
     static func proGatedAppearanceStyleIndices() -> Set<Int> {
-        Set(AppearanceStylePreference.allCases.enumerated().compactMap { $0.element == .thumbnails ? nil : $0.offset })
+        guard let gate = ProGatedPreferences.appearanceStyle.gate else { return [] }
+        return Set(AppearanceStylePreference.allCases.filter(gate.isProValue).map(\.index))
     }
 
     /// Re-sync the 3 Pro-aware controls to the currently-stored preferences and the ghost state.
